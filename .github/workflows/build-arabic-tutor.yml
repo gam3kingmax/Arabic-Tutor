@@ -1,0 +1,1221 @@
+name: Build Arabic Tutor APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.4'
+
+      - name: Create Android Project Structure
+        run: |
+          mkdir -p app/src/main/java/com/arabictutor/app
+          mkdir -p app/src/main/res/values
+
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "ArabicTutor"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.2.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.22" apply false
+          }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat << 'EOF' > app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.arabictutor.app"
+              compileSdk = 34
+
+              defaultConfig {
+                  applicationId = "com.arabictutor.app"
+                  minSdk = 24
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+
+              buildFeatures {
+                  compose = true
+              }
+
+              composeOptions {
+                  kotlinCompilerExtensionVersion = "1.5.8"
+              }
+          }
+
+          dependencies {
+              val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
+              implementation(composeBom)
+              implementation("androidx.core:core-ktx:1.12.0")
+              implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
+              implementation("androidx.activity:activity-compose:1.8.2")
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.ui:ui-graphics")
+              implementation("androidx.compose.ui:ui-tooling-preview")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.compose.material:material-icons-extended")
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">Arabic Tutor</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values/themes.xml
+          <resources>
+              <style name="Theme.ArabicTutor" parent="android:Theme.Material.Light.NoActionBar" />
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:allowBackup="true"
+                  android:label="@string/app_name"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.ArabicTutor">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+      - name: Write Curriculum Data (Volumes 1 to 4)
+        run: |
+          cat << 'EOF' > app/src/main/java/com/arabictutor/app/TutorData.kt
+          package com.arabictutor.app
+
+          data class ExampleItem(
+              val arabic: String,
+              val transliteration: String,
+              val english: String
+          )
+
+          data class Lesson(
+              val id: String,
+              val volume: Int,
+              val number: Int,
+              val title: String,
+              val arabicTitle: String,
+              val summary: String,
+              val keyRules: List<String>,
+              val examples: List<ExampleItem>
+          )
+
+          data class VolumeInfo(
+              val number: Int,
+              val title: String,
+              val subtitle: String,
+              val arabicTitle: String,
+              val description: String
+          )
+
+          data class Flashcard(
+              val id: String,
+              val volume: Int,
+              val arabic: String,
+              val transliteration: String,
+              val english: String,
+              val category: String
+          )
+
+          data class QuizQuestion(
+              val id: String,
+              val volume: Int,
+              val prompt: String,
+              val arabicPrompt: String? = null,
+              val options: List<String>,
+              val correctIndex: Int,
+              val explanation: String
+          )
+
+          object TutorData {
+              val volumes = listOf(
+                  VolumeInfo(
+                      1, "Volume 1: Fundamentals",
+                      "Nouns, Pronouns & Basic Sentences",
+                      "الْجُزْءُ الْأَوَّلُ",
+                      "Builds the foundation: definiteness, gender, number, pronouns, prepositions, and nominal sentences."
+                  ),
+                  VolumeInfo(
+                      2, "Volume 2: Verbs & Constructions",
+                      "Tenses, Participles & Derived Forms",
+                      "الْجُزْءُ الثَّانِي",
+                      "Covers past, present, imperative verbs, active/passive participles, Idafa, adjectives, and Forms II–X."
+                  ),
+                  VolumeInfo(
+                      3, "Volume 3: Irregulars & Moods",
+                      "Weak Verbs, I'rab & Numbers",
+                      "الْجُزْءُ الثَّالِثُ",
+                      "Explains weak, doubled, and hamzated verbs, noun/verb declension, moods, numbers, and conditionals."
+                  ),
+                  VolumeInfo(
+                      4, "Volume 4: Advanced Syntax & Rhetoric",
+                      "Nahw Clauses & Balaghah Basics",
+                      "الْجُزْءُ الرَّابِعُ",
+                      "Focuses on Haal, Tamyiz, exception, emphasis, vocative, and introductory Arabic rhetoric."
+                  )
+              )
+
+              val lessons = listOf(
+                  // VOLUME 1
+                  Lesson(
+                      "v1_l1", 1, 1, "Harakat & Definiteness (Al-)", "الْحَرَكَاتُ وَالتَّعْرِيفُ",
+                      "Arabic short vowels determine pronunciation and grammatical role. Tanwin marks indefinite nouns, while 'Al-' (الْـ) makes a noun definite and removes Tanwin.",
+                      listOf(
+                          "Fathah (ـَ) gives 'a', Kasrah (ـِ) gives 'i', Dammah (ـُ) gives 'u', Sukun (ـْ) stops the vowel.",
+                          "Indefinite nouns end with Tanwin (ـٌ / ـً / ـٍ), e.g., كِتَابٌ (a book).",
+                          "Adding الْـ makes it definite and drops Tanwin: الْكِتَابُ (the book)."
+                      ),
+                      listOf(
+                          ExampleItem("قَلَمٌ", "Qalamun", "A pen (indefinite)"),
+                          ExampleItem("الْقَلَمُ", "Al-qalamu", "The pen (definite)"),
+                          ExampleItem("بَيْتٌ", "Baytun", "A house (indefinite)"),
+                          ExampleItem("الْبَيْتُ", "Al-baytu", "The house (definite)")
+                      )
+                  ),
+                  Lesson(
+                      "v1_l2", 1, 2, "Gender: Masculine & Feminine", "الْمُذَكَّرُ وَالْمُؤَنَّثُ",
+                      "Every Arabic noun is either masculine (Mudhakkar) or feminine (Mu'annath). Most feminine nouns end with Taa Marbutah (ة).",
+                      listOf(
+                          "Nouns ending in ة are usually feminine (e.g., مَدْرَسَةٌ - school).",
+                          "Natural feminine nouns (أُمٌّ - mother, بِنتٌ - girl) are feminine without ة.",
+                          "Some common words like شَمْسٌ (sun) and أَرْضٌ (earth) are feminine by usage."
+                      ),
+                      listOf(
+                          ExampleItem("طَالِبٌ", "Talibun", "A male student"),
+                          ExampleItem("طَالِبَةٌ", "Talibatun", "A female student"),
+                          ExampleItem("مَدِينَةٌ", "Madinatun", "A city (feminine)")
+                      )
+                  ),
+                  Lesson(
+                      "v1_l3", 1, 3, "Singular, Dual & Plural", "الْمُفْرَدُ وَالْمُثَنَّى وَالْجَمْعُ",
+                      "Arabic distinguishes three numbers: singular (1), dual (2), and plural (3 or more).",
+                      listOf(
+                          "Dual adds ـَانِ (nominative) or ـَيْنِ (accusative/genitive) to the singular.",
+                          "Sound masculine plural adds ـُونَ or ـِينَ.",
+                          "Sound feminine plural replaces ة with ـَاتٌ or ـَاتٍ.",
+                          "Broken plural changes the internal vowel pattern (e.g., كِتَابٌ → كُتُبٌ)."
+                      ),
+                      listOf(
+                          ExampleItem("كِتَابَانِ", "Kitabani", "Two books"),
+                          ExampleItem("مُسْلِمُونَ", "Muslimuna", "Muslims (masc. plural)"),
+                          ExampleItem("مُسْلِمَاتٌ", "Muslimatun", "Muslims (fem. plural)"),
+                          ExampleItem("كُتُبٌ", "Kutubun", "Books (broken plural)")
+                      )
+                  ),
+                  Lesson(
+                      "v1_l4", 1, 4, "Nominal Sentences (Mubtada & Khabar)", "الْجُمْلَةُ الِاسْمِيَّةُ",
+                      "A nominal sentence begins with a noun or pronoun. It has no present-tense 'is/are/am' verb.",
+                      listOf(
+                          "Mubtada (subject) is typically definite and nominative (Raf').",
+                          "Khabar (predicate) is typically indefinite and agrees in gender and number.",
+                          "Both Mubtada and Khabar take Dammah/Tanwin Dammah when singular."
+                      ),
+                      listOf(
+                          ExampleItem("الْعِلْمُ نُورٌ", "Al-'ilmu nurun", "Knowledge is light."),
+                          ExampleItem("الطَّالِبُ مُجْتَهِدٌ", "At-talibu mujtahidun", "The student is hardworking."),
+                          ExampleItem("الْحَدِيقَةُ جَمِيلَةٌ", "Al-hadiqatu jamilatun", "The garden is beautiful.")
+                      )
+                  ),
+                  Lesson(
+                      "v1_l5", 1, 5, "Demonstratives & Prepositions", "أَسْمَاءُ الْإِشَارَةِ وَحُرُوفُ الْجَرِّ",
+                      "Demonstratives point to near or far nouns. Prepositions (Huruf al-Jarr) force the following noun into the genitive case (Kasrah).",
+                      listOf(
+                          "Near: هٰذَا (this m.), هٰذِهِ (this f.). Far: ذٰلِكَ (that m.), تِلْكَ (that f.).",
+                          "Common prepositions: فِي (in), عَلَى (on), إِلَى (to), مِنْ (from), مَعَ (with).",
+                          "A noun after a preposition takes Kasrah (ـِ / ـٍ)."
+                      ),
+                      listOf(
+                          ExampleItem("هٰذَا بَيْتٌ", "Hadha baytun", "This is a house."),
+                          ExampleItem("الْكِتَابُ عَلَى الْمَكْتَبِ", "Al-kitabu 'ala al-maktabi", "The book is on the desk."),
+                          ExampleItem("الْوَلَدُ فِي الْبَيْتِ", "Al-waladu fi al-bayti", "The boy is in the house.")
+                      )
+                  ),
+
+                  // VOLUME 2
+                  Lesson(
+                      "v2_l1", 2, 1, "Idafa (Possessive Construction)", "الْإِضَافَةُ",
+                      "Idafa joins two nouns to show possession ('of'). The first noun is Mudaf and the second is Mudaf Ilayh.",
+                      listOf(
+                          "Mudaf NEVER takes 'الْـ' and NEVER takes Tanwin.",
+                          "Mudaf Ilayh is ALWAYS in the genitive case (Jar / Kasrah).",
+                          "Definiteness of the whole phrase depends on the Mudaf Ilayh."
+                      ),
+                      listOf(
+                          ExampleItem("بَابُ الْبَيْتِ", "Babu al-bayti", "The door of the house"),
+                          ExampleItem("كِتَابُ الطَّالِبِ", "Kitabu at-talibi", "The student's book"),
+                          ExampleItem("قَلَمُ مُعَلِّمٍ", "Qalamu mu'allimin", "A teacher's pen")
+                      )
+                  ),
+                  Lesson(
+                      "v2_l2", 2, 2, "Past Tense Verb (Al-Madi)", "الْفِعْلُ الْمَاضِي",
+                      "The past tense expresses a completed action. Most Arabic verbs are built on a 3-letter root (ف-ع-ل).",
+                      listOf(
+                          "3rd masc. sg. is the dictionary form: كَتَبَ (he wrote).",
+                          "Suffixes attach to the end: كَتَبَتْ (she wrote), كَتَبْتُ (I wrote), كَتَبْتَ (you m. wrote).",
+                          "Plural forms: كَتَبُوا (they m. wrote), كَتَبْنَا (we wrote)."
+                      ),
+                      listOf(
+                          ExampleItem("كَتَبَ الدَّرْسَ", "Kataba ad-darsa", "He wrote the lesson."),
+                          ExampleItem("قَرَأْتُ الْكِتَابَ", "Qara'tu al-kitaba", "I read the book."),
+                          ExampleItem("ذَهَبْنَا إِلَى الْمَدْرَسَةِ", "Dhahabna ila al-madrasati", "We went to school.")
+                      )
+                  ),
+                  Lesson(
+                      "v2_l3", 2, 3, "Present Tense Verb (Al-Mudari')", "الْفِعْلُ الْمُضَارِعُ",
+                      "The present/future tense uses prefix letters (أ، ن، ي، ت) summarized in the word أَنَيْتُ.",
+                      listOf(
+                          "يَـ (he/they), تَـ (she/you), أَ (I), نَـ (we).",
+                          "Default mood is Raf' (ending in Dammah): يَكْتُبُ (he writes).",
+                          "Add سَـ or سَوْفَ for explicit future: سَيَكْتُبُ (he will write)."
+                      ),
+                      listOf(
+                          ExampleItem("يَشْرَبُ الْمَاءَ", "Yashrabu al-ma'a", "He drinks water."),
+                          ExampleItem("أَتَعَلَّمُ الْعَرَبِيَّةَ", "Ata'allamu al-'arabiyyata", "I am learning Arabic."),
+                          ExampleItem("نَصْرِفُ وَقْتَنَا", "Nasrifu waqtana", "We spend our time.")
+                      )
+                  ),
+                  Lesson(
+                      "v2_l4", 2, 4, "Imperative (Amr) & Participles", "الْأَمْرُ وَاسْمُ الْفَاعِلِ",
+                      "The command form (Amr) is derived from the 2nd person present tense by dropping the prefix and making the end jussive (Sukun).",
+                      listOf(
+                          "If the root starts with Sukun after dropping تَـ, add a helping Hamzat al-Wasl: اُكْتُبْ (Write!), اِجْلِسْ (Sit!).",
+                          "Active Participle (Ism Fa'il) pattern فَاعِلٌ: كَاتِبٌ (writer).",
+                          "Passive Participle (Ism Maf'ul) pattern مَفْعُولٌ: مَكْتُوبٌ (written)."
+                      ),
+                      listOf(
+                          ExampleItem("اُكْتُبِ الدَّرْسَ", "Uktubi ad-darsa", "Write the lesson!"),
+                          ExampleItem("كَاتِبٌ", "Katibun", "Writer / One who writes"),
+                          ExampleItem("مَفْتُوحٌ", "Maftuhun", "Opened")
+                      )
+                  ),
+                  Lesson(
+                      "v2_l5", 2, 5, "Derived Verb Forms (II–X)", "الْمَزِيدُ فِيهِ",
+                      "Adding extra letters to a 3-letter root systematically alters its meaning (causative, reflexive, mutual, seeking).",
+                      listOf(
+                          "Form II (فَعَّلَ): Intensive/causative — عَلَّمَ (to teach).",
+                          "Form III (فَاعَلَ): Mutual action — سَاعَدَ (to help).",
+                          "Form IV (أَفْعَلَ): Causative — أَرْسَلَ (to send).",
+                          "Form X (اِسْتَفْعَلَ): Seeking/requesting — اِسْتَغْفَرَ (to seek forgiveness)."
+                      ),
+                      listOf(
+                          ExampleItem("عَلَّمَ الْمُعَلِّمُ", "'Allama al-mu'allimu", "The teacher taught."),
+                          ExampleItem("اِسْتَغْفَرَ", "Istaghfara", "He sought forgiveness."),
+                          ExampleItem("تَعَلَّمَ", "Ta'allama", "He learned (Form V).")
+                      )
+                  ),
+
+                  // VOLUME 3
+                  Lesson(
+                      "v3_l1", 3, 1, "Weak Verbs (Al-Mu'tall)", "الْفِعْلُ الْمُعْتَلُّ",
+                      "Verbs containing a weak letter (و، ي، ا) in the root undergo vowel changes for ease of pronunciation.",
+                      listOf(
+                          "Mithal (initial weak): وَعَدَ (he promised) → يَعِدُ (drops و in present).",
+                          "Ajwaf (middle weak): قَالَ (he said) → يَقُولُ / قُلْ (command).",
+                          "Naqis (final weak): دَعَا (he called) → يَدْعُو; مَشَى (he walked) → يَمْشِي."
+                      ),
+                      ExampleItem("قُلْ حَقًّا", "Qul haqqan", "Speak truth!").let { listOf(
+                          it,
+                          ExampleItem("وَصَلَ الْمُسَافِرُ", "Wasala al-musafiru", "The traveler arrived."),
+                          ExampleItem("مَشَى الْوَلَدُ", "Masha al-waladu", "The boy walked.")
+                      ) }
+                  ),
+                  Lesson(
+                      "v3_l2", 3, 2, "Subjunctive & Jussive Verb Moods", "نَصْبُ وَجَزْمُ الْمُضَارِعِ",
+                      "Certain particles change the ending of the present tense verb from Dammah (Raf') to Fathah (Nasb) or Sukun (Jazm).",
+                      listOf(
+                          "Nasb (Fathah) particles: أَنْ (to), لَنْ (will never), لِـ (in order to).",
+                          "Jazm (Sukun) particles: لَمْ (did not), لَا النَّاهِيَةُ (don't!).",
+                          "In the 5 verbs (ending in ـونَ / ـانِ / ـينَ), the final ن is dropped."
+                      ),
+                      listOf(
+                          ExampleItem("لَنْ أَكْذِبَ", "Lan akdhiba", "I will never lie."),
+                          ExampleItem("لَمْ يَذْهَبْ", "Lam yadhhab", "He did not go."),
+                          ExampleItem("لَا تَخَفْ", "La takhaf", "Do not fear!")
+                      )
+                  ),
+                  Lesson(
+                      "v3_l3", 3, 3, "Numbers (Adad & Ma'dud)", "الْعَدَدُ وَالْمَعْدُودُ",
+                      "Arabic numbers follow specific gender agreement and case rules with the counted noun (Ma'dud).",
+                      listOf(
+                          "1 and 2 agree in gender with the noun.",
+                          "3 to 10 take the OPPOSITE gender of the singular noun; the noun is plural genitive.",
+                          "11 to 99 take a singular accusative noun (Tamyyiz)."
+                      ),
+                      listOf(
+                          ExampleItem("ثَلَاثَةُ كُتُبٍ", "Thalathatu kutubin", "Three books (كِتَاب is masc.)"),
+                          ExampleItem("خَمْسُ سَيَّارَاتٍ", "Khamsu sayyaratin", "Five cars (سَيَّارَة is fem.)"),
+                          ExampleItem("عِشْرُونَ طَالِبًا", "'Ishruna taliban", "Twenty students")
+                      )
+                  ),
+
+                  // VOLUME 4
+                  Lesson(
+                      "v4_l1", 4, 1, "Haal (Circumstantial Clause)", "الْحَالُ",
+                      "Haal describes the state or condition of the subject or object at the time of the action.",
+                      listOf(
+                          "Haal answers 'How?' or 'In what state?'",
+                          "A single-word Haal is indefinite and accusative (Mansub / Fathah).",
+                          "The noun it describes (Sahib al-Haal) is typically definite."
+                      ),
+                      listOf(
+                          ExampleItem("جَاءَ الطَّالِبُ مُسْرِعًا", "Ja'a at-talibu musri'an", "The student came hurrying."),
+                          ExampleItem("دَخَلَ الْأُسْتَاذُ مُبْتَسِمًا", "Dakhala al-ustadhu mubtasiman", "The teacher entered smiling.")
+                      )
+                  ),
+                  Lesson(
+                      "v4_l2", 4, 2, "Tamyiz (Specification) & Exception", "التَّمْيِيزُ وَالِاسْتِثْنَاءُ",
+                      "Tamyiz removes ambiguity from a preceding noun or sentence. Istithna excludes something using إِلَّا (except).",
+                      listOf(
+                          "Tamyiz is usually indefinite, singular, and accusative (Mansub).",
+                          "After إِلَّا in a positive complete sentence, the excepted noun is Mansub.",
+                          "Used heavily with measurements, weights, and comparisons."
+                      ),
+                      listOf(
+                          ExampleItem("حَضَرَ الطُّلَّابُ إِلَّا خَالِدًا", "Hadara at-tullabu illa Khalidan", "The students attended except Khalid."),
+                          ExampleItem("أَنَا أَكْثَرُ مِنْكَ مَالًا", "Ana aktharu minka malan", "I am greater than you in wealth.")
+                      )
+                  ),
+                  Lesson(
+                      "v4_l3", 4, 3, "Introduction to Rhetoric (Balaghah)", "مُقَدِّمَةٌ فِي الْبَلَاغَةِ",
+                      "Balaghah studies eloquence, clarity, and beauty in Arabic expression through Ma'ani, Bayan, and Badi'.",
+                      listOf(
+                          "Tashbih (Simile): Compares two things using كَـ or مِثْلُ.",
+                          "Isti'arah (Metaphor): Borrows a word's quality without an explicit comparison particle.",
+                          "Khabar vs. Insha': Informative statements vs. commands, questions, and wishes."
+                      ),
+                      listOf(
+                          ExampleItem("الْعِلْمُ كَالنُّورِ", "Al-'ilmu kan-nuri", "Knowledge is like light (Tashbih)."),
+                          ExampleItem("سَلَامٌ قَوْلًا", "Salamun qawlan", "Peace — a word (of greeting).")
+                      )
+                  )
+              )
+
+              val flashcards = listOf(
+                  Flashcard("f1", 1, "كِتَابٌ", "Kitabun", "Book", "Noun"),
+                  Flashcard("f2", 1, "مَدْرَسَةٌ", "Madrasatun", "School", "Noun"),
+                  Flashcard("f3", 1, "بَيْتٌ", "Baytun", "House", "Noun"),
+                  Flashcard("f4", 1, "طَالِبٌ", "Talibun", "Student", "Noun"),
+                  Flashcard("f5", 1, "جَمِيلٌ", "Jamilun", "Beautiful", "Adjective"),
+                  Flashcard("f6", 2, "كَتَبَ", "Kataba", "He wrote", "Verb"),
+                  Flashcard("f7", 2, "يَقْرَأُ", "Yaqra'u", "He reads", "Verb"),
+                  Flashcard("f8", 2, "اُكْتُبْ", "Uktub", "Write!", "Command"),
+                  Flashcard("f9", 2, "مُعَلِّمٌ", "Mu'allimun", "Teacher", "Form II"),
+                  Flashcard("f10", 2, "اِسْتَغْفَرَ", "Istaghfara", "He sought forgiveness", "Form X"),
+                  Flashcard("f11", 3, "قَالَ", "Qala", "He said", "Ajwaf Verb"),
+                  Flashcard("f12", 3, "وَصَلَ", "Wasala", "He arrived", "Mithal Verb"),
+                  Flashcard("f13", 3, "لَمْ يَذْهَبْ", "Lam yadhhab", "He did not go", "Jussive"),
+                  Flashcard("f14", 3, "ثَلَاثَةُ كُتُبٍ", "Thalathatu kutubin", "Three books", "Number"),
+                  Flashcard("f15", 4, "مُسْرِعًا", "Musri'an", "Hurrying / quickly", "Haal"),
+                  Flashcard("f16", 4, "إِلَّا", "Illa", "Except", "Exception"),
+                  Flashcard("f17", 4, "تَشْبِيهٌ", "Tashbihun", "Simile", "Balaghah"),
+                  Flashcard("f18", 4, "مَالًا", "Malan", "In wealth", "Tamyiz")
+              )
+
+              val quizQuestions = listOf(
+                  QuizQuestion(
+                      "q1", 1, "Which prefix makes an Arabic noun definite?", "الْـ",
+                      listOf("الْـ (Al-)", "فِي (Fi)", "مِنْ (Min)", "وَلَا (Wa la)"), 0,
+                      "Adding الْـ to a noun makes it definite and removes Tanwin."
+                  ),
+                  QuizQuestion(
+                      "q2", 1, "What does the ending ة (Taa Marbutah) usually indicate?", "طَالِبَةٌ",
+                      listOf("Plural", "Feminine singular", "Past tense", "Possession"), 1,
+                      "Taa Marbutah (ة) is the most common marker of feminine singular nouns."
+                  ),
+                  QuizQuestion(
+                      "q3", 2, "In an Idafa phrase like بَابُ الْبَيْتِ, what case is the second noun (الْبَيْتِ)?", "بَابُ الْبَيْتِ",
+                      listOf("Nominative (Raf')", "Accusative (Nasb)", "Genitive (Jar / Kasrah)", "Jussive (Jazm)"), 2,
+                      "The Mudaf Ilayh (second noun in Idafa) is always in the genitive case."
+                  ),
+                  QuizQuestion(
+                      "q4", 2, "Which derived verb form commonly expresses seeking or requesting?", "اِسْتَفْعَلَ",
+                      listOf("Form II", "Form IV", "Form V", "Form X"), 3,
+                      "Form X (اِسْتَفْعَلَ) typically indicates asking or seeking, such as اِسْتَغْفَرَ."
+                  ),
+                  QuizQuestion(
+                      "q5", 3, "What does the particle لَمْ do to a present tense verb?", "لَمْ يَذْهَبْ",
+                      listOf("Makes it future", "Makes it past negative & jussive", "Makes it passive", "Makes it plural"), 1,
+                      "لَمْ shifts the meaning to past negative and puts the verb in Jazm (Sukun)."
+                  ),
+                  QuizQuestion(
+                      "q6", 3, "How do numbers 3–10 agree with the counted noun?", "ثَلَاثَةُ كُتُبٍ",
+                      listOf("Same gender as noun", "Opposite gender of singular noun", "Always feminine", "Always dual"), 1,
+                      "Numbers 3–10 take the opposite gender of the singular noun."
+                  ),
+                  QuizQuestion(
+                      "q7", 4, "In جَاءَ الطَّالِبُ مُسْرِعًا, what is the role of مُسْرِعًا?", "جَاءَ الطَّالِبُ مُسْرِعًا",
+                      listOf("Subject (Mubtada)", "Haal (circumstantial state)", "Preposition", "Command"), 1,
+                      "مُسْرِعًا is an indefinite accusative noun explaining the state of the student when arriving."
+                  )
+              )
+          }
+          EOF
+
+      - name: Write MainActivity and Jetpack Compose UI
+        run: |
+          cat << 'EOF' > app/src/main/java/com/arabictutor/app/MainActivity.kt
+          package com.arabictutor.app
+
+          import android.content.Context
+          import android.os.Bundle
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.LazyRow
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material.icons.Icons
+          import androidx.compose.material.icons.filled.ArrowBack
+          import androidx.compose.material.icons.filled.BarChart
+          import androidx.compose.material.icons.filled.CheckCircle
+          import androidx.compose.material.icons.filled.MenuBook
+          import androidx.compose.material.icons.filled.Quiz
+          import androidx.compose.material.icons.filled.Style
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextAlign
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContent {
+                      ArabicTutorTheme {
+                          ArabicTutorApp()
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun ArabicTutorTheme(content: @Composable () -> Unit) {
+              val colors = lightColorScheme(
+                  primary = Color(0xFF0F6B5B),
+                  onPrimary = Color.White,
+                  secondary = Color(0xFFC59B27),
+                  background = Color(0xFFF6F7F4),
+                  surface = Color.White,
+                  onSurface = Color(0xFF1C2422)
+              )
+              MaterialTheme(colorScheme = colors, content = content)
+          }
+
+          @OptIn(ExperimentalMaterial3Api::class)
+          @Composable
+          fun ArabicTutorApp() {
+              val context = LocalContext.current
+              val prefs = remember { context.getSharedPreferences("arabic_tutor_prefs", Context.MODE_PRIVATE) }
+
+              var completedLessons by remember {
+                  mutableStateOf(prefs.getStringSet("completed_lessons", emptySet())?.toSet() ?: emptySet())
+              }
+              var selectedTab by remember { mutableIntStateOf(0) }
+              var selectedVolume by remember { mutableStateOf<Int?>(null) }
+              var selectedLesson by remember { mutableStateOf<Lesson?>(null) }
+
+              fun toggleLessonComplete(lessonId: String) {
+                  val updated = if (completedLessons.contains(lessonId)) {
+                      completedLessons - lessonId
+                  } else {
+                      completedLessons + lessonId
+                  }
+                  completedLessons = updated
+                  prefs.edit().putStringSet("completed_lessons", updated).apply()
+              }
+
+              Scaffold(
+                  topBar = {
+                      TopAppBar(
+                          title = {
+                              Text(
+                                  when {
+                                      selectedLesson != null -> "Lesson ${selectedLesson!!.number}"
+                                      selectedVolume != null -> "Volume $selectedVolume"
+                                      selectedTab == 0 -> "Arabic Tutor"
+                                      selectedTab == 1 -> "Flashcards"
+                                      selectedTab == 2 -> "Practice Quiz"
+                                      else -> "Progress"
+                                  },
+                                  fontWeight = FontWeight.Bold
+                              )
+                          },
+                          navigationIcon = {
+                              if (selectedTab == 0 && (selectedLesson != null || selectedVolume != null)) {
+                                  IconButton(onClick = {
+                                      if (selectedLesson != null) selectedLesson = null
+                                      else selectedVolume = null
+                                  }) {
+                                      Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+                                  }
+                              }
+                          },
+                          colors = TopAppBarDefaults.topAppBarColors(
+                              containerColor = MaterialTheme.colorScheme.primary,
+                              titleContentColor = Color.White
+                          )
+                      )
+                  },
+                  bottomBar = {
+                      NavigationBar {
+                          NavigationBarItem(
+                              selected = selectedTab == 0,
+                              onClick = { selectedTab = 0 },
+                              icon = { Icon(Icons.Default.MenuBook, contentDescription = "Volumes") },
+                              label = { Text("Volumes") }
+                          )
+                          NavigationBarItem(
+                              selected = selectedTab == 1,
+                              onClick = { selectedTab = 1 },
+                              icon = { Icon(Icons.Default.Style, contentDescription = "Flashcards") },
+                              label = { Text("Cards") }
+                          )
+                          NavigationBarItem(
+                              selected = selectedTab == 2,
+                              onClick = { selectedTab = 2 },
+                              icon = { Icon(Icons.Default.Quiz, contentDescription = "Quiz") },
+                              label = { Text("Quiz") }
+                          )
+                          NavigationBarItem(
+                              selected = selectedTab == 3,
+                              onClick = { selectedTab = 3 },
+                              icon = { Icon(Icons.Default.BarChart, contentDescription = "Progress") },
+                              label = { Text("Progress") }
+                          )
+                      }
+                  }
+              ) { padding ->
+                  Box(
+                      modifier = Modifier
+                          .fillMaxSize()
+                          .padding(padding)
+                  ) {
+                      when (selectedTab) {
+                          0 -> {
+                              when {
+                                  selectedLesson != null -> LessonDetailScreen(
+                                      lesson = selectedLesson!!,
+                                      isCompleted = completedLessons.contains(selectedLesson!!.id),
+                                      onToggleComplete = { toggleLessonComplete(selectedLesson!!.id) }
+                                  )
+                                  selectedVolume != null -> LessonListScreen(
+                                      volumeNumber = selectedVolume!!,
+                                      completedLessons = completedLessons,
+                                      onSelectLesson = { selectedLesson = it }
+                                  )
+                                  else -> VolumesScreen(
+                                      completedLessons = completedLessons,
+                                      onSelectVolume = { selectedVolume = it }
+                                  )
+                              }
+                          }
+                          1 -> FlashcardsScreen()
+                          2 -> QuizScreen()
+                          3 -> ProgressScreen(
+                              completedLessons = completedLessons,
+                              onResetProgress = {
+                                  completedLessons = emptySet()
+                                  prefs.edit().remove("completed_lessons").apply()
+                              }
+                          )
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun VolumesScreen(
+              completedLessons: Set<String>,
+              onSelectVolume: (Int) -> Unit
+          ) {
+              LazyColumn(
+                  contentPadding = PaddingValues(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                  item {
+                      Text(
+                          "Complete 4-Volume Curriculum",
+                          style = MaterialTheme.typography.titleMedium,
+                          color = MaterialTheme.colorScheme.primary,
+                          fontWeight = FontWeight.SemiBold
+                      )
+                      Spacer(modifier = Modifier.height(4.dp))
+                      Text(
+                          "Offline grammar summaries, vocalized examples, flashcards & quizzes.",
+                          style = MaterialTheme.typography.bodySmall,
+                          color = Color.Gray
+                      )
+                  }
+                  items(TutorData.volumes) { vol ->
+                      val volLessons = TutorData.lessons.filter { it.volume == vol.number }
+                      val doneCount = volLessons.count { completedLessons.contains(it.id) }
+                      Card(
+                          modifier = Modifier
+                              .fillMaxWidth()
+                              .clickable { onSelectVolume(vol.number) },
+                          shape = RoundedCornerShape(16.dp),
+                          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                      ) {
+                          Column(modifier = Modifier.padding(16.dp)) {
+                              Row(
+                                  modifier = Modifier.fillMaxWidth(),
+                                  horizontalArrangement = Arrangement.SpaceBetween,
+                                  verticalAlignment = Alignment.CenterVertically
+                              ) {
+                                  Text(
+                                      vol.title,
+                                      style = MaterialTheme.typography.titleMedium,
+                                      fontWeight = FontWeight.Bold
+                                  )
+                                  Text(
+                                      vol.arabicTitle,
+                                      fontSize = 18.sp,
+                                      color = MaterialTheme.colorScheme.primary,
+                                      fontWeight = FontWeight.Bold
+                                  )
+                              }
+                              Spacer(modifier = Modifier.height(4.dp))
+                              Text(
+                                  vol.subtitle,
+                                  style = MaterialTheme.typography.bodyMedium,
+                                  color = MaterialTheme.colorScheme.secondary,
+                                  fontWeight = FontWeight.Medium
+                              )
+                              Spacer(modifier = Modifier.height(6.dp))
+                              Text(
+                                  vol.description,
+                                  style = MaterialTheme.typography.bodySmall,
+                                  color = Color.DarkGray
+                              )
+                              Spacer(modifier = Modifier.height(10.dp))
+                              LinearProgressIndicator(
+                                  progress = { if (volLessons.isEmpty()) 0f else doneCount.toFloat() / volLessons.size },
+                                  modifier = Modifier.fillMaxWidth().height(6.dp)
+                              )
+                              Spacer(modifier = Modifier.height(4.dp))
+                              Text(
+                                  "$doneCount / ${volLessons.size} lessons completed",
+                                  style = MaterialTheme.typography.labelSmall,
+                                  color = Color.Gray
+                              )
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun LessonListScreen(
+              volumeNumber: Int,
+              completedLessons: Set<String>,
+              onSelectLesson: (Lesson) -> Unit
+          ) {
+              val lessons = TutorData.lessons.filter { it.volume == volumeNumber }
+              LazyColumn(
+                  contentPadding = PaddingValues(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                  items(lessons) { lesson ->
+                      val isDone = completedLessons.contains(lesson.id)
+                      Card(
+                          modifier = Modifier
+                              .fillMaxWidth()
+                              .clickable { onSelectLesson(lesson) },
+                          shape = RoundedCornerShape(14.dp),
+                          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                      ) {
+                          Row(
+                              modifier = Modifier
+                                  .fillMaxWidth()
+                                  .padding(16.dp),
+                              horizontalArrangement = Arrangement.SpaceBetween,
+                              verticalAlignment = Alignment.CenterVertically
+                          ) {
+                              Column(modifier = Modifier.weight(1f)) {
+                                  Text(
+                                      "Lesson ${lesson.number}: ${lesson.title}",
+                                      style = MaterialTheme.typography.titleSmall,
+                                      fontWeight = FontWeight.Bold
+                                  )
+                                  Spacer(modifier = Modifier.height(4.dp))
+                                  Text(
+                                      lesson.arabicTitle,
+                                      fontSize = 18.sp,
+                                      color = MaterialTheme.colorScheme.primary
+                                  )
+                              }
+                              if (isDone) {
+                                  Icon(
+                                      Icons.Default.CheckCircle,
+                                      contentDescription = "Completed",
+                                      tint = MaterialTheme.colorScheme.primary
+                                  )
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun LessonDetailScreen(
+              lesson: Lesson,
+              isCompleted: Boolean,
+              onToggleComplete: () -> Unit
+          ) {
+              LazyColumn(
+                  contentPadding = PaddingValues(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(14.dp)
+              ) {
+                  item {
+                      Card(
+                          modifier = Modifier.fillMaxWidth(),
+                          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
+                          shape = RoundedCornerShape(16.dp)
+                      ) {
+                          Column(
+                              modifier = Modifier.padding(16.dp),
+                              horizontalAlignment = Alignment.CenterHorizontally
+                          ) {
+                              Text(
+                                  lesson.arabicTitle,
+                                  fontSize = 28.sp,
+                                  color = Color.White,
+                                  fontWeight = FontWeight.Bold,
+                                  textAlign = TextAlign.Center
+                              )
+                              Spacer(modifier = Modifier.height(4.dp))
+                              Text(
+                                  lesson.title,
+                                  style = MaterialTheme.typography.titleMedium,
+                                  color = Color.White.copy(alpha = 0.9f),
+                                  textAlign = TextAlign.Center
+                              )
+                          }
+                      }
+                  }
+
+                  item {
+                      Text("Overview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                      Spacer(modifier = Modifier.height(4.dp))
+                      Text(lesson.summary, style = MaterialTheme.typography.bodyMedium)
+                  }
+
+                  item {
+                      Text("Key Rules", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                      Spacer(modifier = Modifier.height(6.dp))
+                      Card(
+                          modifier = Modifier.fillMaxWidth(),
+                          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                      ) {
+                          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                              lesson.keyRules.forEach { rule ->
+                                  Text("• $rule", style = MaterialTheme.typography.bodyMedium)
+                              }
+                          }
+                      }
+                  }
+
+                  item {
+                      Text("Examples", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                  }
+
+                  items(lesson.examples) { ex ->
+                      Card(
+                          modifier = Modifier.fillMaxWidth(),
+                          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                          shape = RoundedCornerShape(12.dp)
+                      ) {
+                          Column(
+                              modifier = Modifier
+                                  .fillMaxWidth()
+                                  .padding(14.dp)
+                          ) {
+                              Text(
+                                  ex.arabic,
+                                  fontSize = 24.sp,
+                                  fontWeight = FontWeight.Bold,
+                                  color = MaterialTheme.colorScheme.primary,
+                                  modifier = Modifier.fillMaxWidth(),
+                                  textAlign = TextAlign.End
+                              )
+                              Spacer(modifier = Modifier.height(4.dp))
+                              Text(ex.transliteration, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                              Text(ex.english, style = MaterialTheme.typography.bodySmall, color = Color.DarkGray)
+                          }
+                      }
+                  }
+
+                  item {
+                      Spacer(modifier = Modifier.height(8.dp))
+                      Button(
+                          onClick = onToggleComplete,
+                          modifier = Modifier.fillMaxWidth().height(50.dp),
+                          colors = ButtonDefaults.buttonColors(
+                              containerColor = if (isCompleted) Color(0xFF4CAF50) else MaterialTheme.colorScheme.primary
+                          )
+                      ) {
+                          Text(if (isCompleted) "Completed ✓ (Tap to Undo)" else "Mark Lesson Completed")
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun FlashcardsScreen() {
+              var volumeFilter by remember { mutableStateOf<Int?>(null) }
+              val cards = remember(volumeFilter) {
+                  if (volumeFilter == null) TutorData.flashcards
+                  else TutorData.flashcards.filter { it.volume == volumeFilter }
+              }
+              var index by remember(volumeFilter) { mutableIntStateOf(0) }
+              var flipped by remember(index, volumeFilter) { mutableStateOf(false) }
+
+              Column(
+                  modifier = Modifier
+                      .fillMaxSize()
+                      .padding(16.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally
+              ) {
+                  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      item {
+                          FilterChip(
+                              selected = volumeFilter == null,
+                              onClick = { volumeFilter = null },
+                              label = { Text("All") }
+                          )
+                      }
+                      items(listOf(1, 2, 3, 4)) { v ->
+                          FilterChip(
+                              selected = volumeFilter == v,
+                              onClick = { volumeFilter = v },
+                              label = { Text("Vol $v") }
+                          )
+                      }
+                  }
+
+                  Spacer(modifier = Modifier.height(24.dp))
+
+                  if (cards.isNotEmpty()) {
+                      val card = cards[index % cards.size]
+                      Text(
+                          "Card ${(index % cards.size) + 1} of ${cards.size} • Tap card to flip",
+                          style = MaterialTheme.typography.labelMedium,
+                          color = Color.Gray
+                      )
+                      Spacer(modifier = Modifier.height(12.dp))
+
+                      Card(
+                          modifier = Modifier
+                              .fillMaxWidth()
+                              .height(240.dp)
+                              .clickable { flipped = !flipped },
+                          shape = RoundedCornerShape(20.dp),
+                          colors = CardDefaults.cardColors(
+                              containerColor = if (flipped) MaterialTheme.colorScheme.primary else Color.White
+                          ),
+                          elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                      ) {
+                          Column(
+                              modifier = Modifier
+                                  .fillMaxSize()
+                                  .padding(24.dp),
+                              verticalArrangement = Arrangement.Center,
+                              horizontalAlignment = Alignment.CenterHorizontally
+                          ) {
+                              if (!flipped) {
+                                  Text(card.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                  Spacer(modifier = Modifier.height(12.dp))
+                                  Text(
+                                      card.arabic,
+                                      fontSize = 40.sp,
+                                      fontWeight = FontWeight.Bold,
+                                      color = MaterialTheme.colorScheme.primary
+                                  )
+                              } else {
+                                  Text(card.english, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
+                                  Spacer(modifier = Modifier.height(8.dp))
+                                  Text(card.transliteration, fontSize = 18.sp, color = Color.White.copy(alpha = 0.85))
+                                  Spacer(modifier = Modifier.height(8.dp))
+                                  Text("Volume ${card.volume}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75))
+                              }
+                          }
+                      }
+
+                      Spacer(modifier = Modifier.height(24.dp))
+                      Row(
+                          modifier = Modifier.fillMaxWidth(),
+                          horizontalArrangement = Arrangement.SpaceEvenly
+                      ) {
+                          OutlinedButton(onClick = {
+                              index = if (index == 0) cards.size - 1 else index - 1
+                          }) {
+                              Text("Previous")
+                          }
+                          Button(onClick = {
+                              index = (index + 1) % cards.size
+                          }) {
+                              Text("Next Card")
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun QuizScreen() {
+              val questions = TutorData.quizQuestions
+              var qIndex by remember { mutableIntStateOf(0) }
+              var selectedOption by remember { mutableStateOf<Int?>(null) }
+              var score by remember { mutableIntStateOf(0) }
+              var finished by remember { mutableStateOf(false) }
+
+              Column(
+                  modifier = Modifier
+                      .fillMaxSize()
+                      .padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                  if (finished) {
+                      Card(
+                          modifier = Modifier.fillMaxWidth(),
+                          shape = RoundedCornerShape(16.dp),
+                          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                      ) {
+                          Column(
+                              modifier = Modifier.padding(24.dp),
+                              horizontalAlignment = Alignment.CenterHorizontally
+                          ) {
+                              Text("Quiz Complete!", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                              Spacer(modifier = Modifier.height(8.dp))
+                              Text("Score: $score / ${questions.size}", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                              Spacer(modifier = Modifier.height(16.dp))
+                              Button(onClick = {
+                                  qIndex = 0
+                                  selectedOption = null
+                                  score = 0
+                                  finished = false
+                              }) {
+                                  Text("Restart Quiz")
+                              }
+                          }
+                      }
+                  } else {
+                      val q = questions[qIndex]
+                      Text("Question ${qIndex + 1} of ${questions.size} (Volume ${q.volume})", style = MaterialTheme.typography.labelLarge, color = Color.Gray)
+                      Text(q.prompt, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                      q.arabicPrompt?.let {
+                          Card(
+                              modifier = Modifier.fillMaxWidth(),
+                              colors = CardDefaults.cardColors(containerColor = Color.White)
+                          ) {
+                              Text(
+                                  it,
+                                  fontSize = 28.sp,
+                                  fontWeight = FontWeight.Bold,
+                                  color = MaterialTheme.colorScheme.primary,
+                                  modifier = Modifier
+                                      .fillMaxWidth()
+                                      .padding(16.dp),
+                                  textAlign = TextAlign.Center
+                              )
+                          }
+                      }
+
+                      q.options.forEachIndexed { idx, opt ->
+                          val isSelected = selectedOption == idx
+                          val isCorrect = idx == q.correctIndex
+                          val bgColor = when {
+                              selectedOption == null -> Color.White
+                              isCorrect -> Color(0xFFD9F2E4)
+                              isSelected && !isCorrect -> Color(0xFFFADBD8)
+                              else -> Color.White
+                          }
+                          Card(
+                              modifier = Modifier
+                                  .fillMaxWidth()
+                                  .clickable(enabled = selectedOption == null) {
+                                      selectedOption = idx
+                                      if (idx == q.correctIndex) score++
+                                  },
+                              colors = CardDefaults.cardColors(containerColor = bgColor),
+                              shape = RoundedCornerShape(12.dp)
+                          ) {
+                              Text(
+                                  opt,
+                                  modifier = Modifier.padding(14.dp),
+                                  style = MaterialTheme.typography.bodyLarge
+                              )
+                          }
+                      }
+
+                      if (selectedOption != null) {
+                          Text(q.explanation, style = MaterialTheme.typography.bodySmall, color = Color.DarkGray)
+                          Button(
+                              onClick = {
+                                  if (qIndex + 1 < questions.size) {
+                                      qIndex++
+                                      selectedOption = null
+                                  } else {
+                                      finished = true
+                                  }
+                              },
+                              modifier = Modifier.fillMaxWidth()
+                          ) {
+                              Text(if (qIndex + 1 < questions.size) "Next Question" else "See Score")
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun ProgressScreen(
+              completedLessons: Set<String>,
+              onResetProgress: () -> Unit
+          ) {
+              val total = TutorData.lessons.size
+              val done = completedLessons.size
+
+              LazyColumn(
+                  contentPadding = PaddingValues(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                  item {
+                      Card(
+                          modifier = Modifier.fillMaxWidth(),
+                          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
+                          shape = RoundedCornerShape(16.dp)
+                      ) {
+                          Column(
+                              modifier = Modifier.padding(20.dp),
+                              horizontalAlignment = Alignment.CenterHorizontally
+                          ) {
+                              Text("Overall Progress", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                              Spacer(modifier = Modifier.height(6.dp))
+                              Text("$done / $total Lessons", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                          }
+                      }
+                  }
+
+                  items(TutorData.volumes) { vol ->
+                      val volLessons = TutorData.lessons.filter { it.volume == vol.number }
+                      val volDone = volLessons.count { completedLessons.contains(it.id) }
+                      Card(
+                          modifier = Modifier.fillMaxWidth(),
+                          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                      ) {
+                          Column(modifier = Modifier.padding(16.dp)) {
+                              Text(vol.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                              Spacer(modifier = Modifier.height(8.dp))
+                              LinearProgressIndicator(
+                                  progress = { if (volLessons.isEmpty()) 0f else volDone.toFloat() / volLessons.size },
+                                  modifier = Modifier.fillMaxWidth().height(8.dp)
+                              )
+                              Spacer(modifier = Modifier.height(4.dp))
+                              Text("$volDone of ${volLessons.size} completed", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                          }
+                      }
+                  }
+
+                  item {
+                      Spacer(modifier = Modifier.height(8.dp))
+                      OutlinedButton(
+                          onClick = onResetProgress,
+                          modifier = Modifier.fillMaxWidth()
+                      ) {
+                          Text("Reset All Progress")
+                      }
+                  }
+              }
+          }
+          EOF
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArabicTutor-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
